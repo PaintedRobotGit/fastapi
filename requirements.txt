@@ -1,6 +1,8 @@
 fastapi>=0.115.0
 hypercorn==0.14.4
 pydantic-settings>=2.5.2
+# pydantic 2.14 breaks the mcp version fastmcp installs (app fails to import)
+pydantic<2.13
 psycopg[binary]==3.2.3
 sqlalchemy[asyncio]==2.0.36
 passlib[bcrypt]==1.7.4
