@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from config import settings
 from database import get_db
-from access import AccessContext, get_access_context
+from access import AccessContext, get_access_context, require_admin
 from me import build_user_me
 from models import Customer, Partner, User
 from oauth_providers import verify_apple_identity_token, verify_google_id_token
@@ -184,7 +184,13 @@ async def signup_apple(payload: AppleSignupRequest, db: AsyncSession = Depends(g
 
 
 @router.post("/register", response_model=TokenResponse, status_code=201)
-async def register(payload: RegisterRequest, db: AsyncSession = Depends(get_db)) -> TokenResponse:
+async def register(
+    payload: RegisterRequest,
+    ctx: AccessContext = Depends(get_access_context),
+    db: AsyncSession = Depends(get_db),
+) -> TokenResponse:
+    """Admin only: create an account with a chosen scope and role. Self-service sign-up is `POST /auth/signup`."""
+    require_admin(ctx)
     if payload.partner_id is not None and await db.get(Partner, payload.partner_id) is None:
         raise HTTPException(status_code=400, detail="Partner does not exist for partner_id.")
     if payload.customer_id is not None and await db.get(Customer, payload.customer_id) is None:

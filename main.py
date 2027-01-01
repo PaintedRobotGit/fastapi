@@ -76,7 +76,7 @@ app = FastAPI(
     description=(
         "JWT (Bearer) protects all routes except: "
         "`GET /`, `GET /health/db`, `GET /plans`, `GET /industries`, "
-        "and `POST /auth/register`, `/auth/login`, `/auth/oauth/google`, `/auth/oauth/apple`. "
+        "and `POST /auth/signup`, `/auth/login`, `/auth/oauth/google`, `/auth/oauth/apple`. "
         "Use **Authorize** in Swagger UI and paste `Bearer <token>` or just the raw JWT."
     ),
     swagger_ui_parameters={"persistAuthorization": True},
@@ -104,7 +104,7 @@ def _path_is_public(path: str) -> bool:
         return True
     if path.startswith("/meta/enums"):
         return True
-    if path in ("/auth/register", "/auth/login", "/auth/signup"):
+    if path in ("/auth/login", "/auth/signup"):
         return True
     if path.startswith("/auth/oauth") or path.startswith("/auth/signup"):
         return True
@@ -125,7 +125,7 @@ def custom_openapi():
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "JWT",
-        "description": "JWT from `/auth/login`, `/auth/register`, or OAuth endpoints.",
+        "description": "JWT from `/auth/login`, `/auth/signup`, or OAuth endpoints.",
     }
     for path, path_item in openapi_schema.get("paths", {}).items():
         is_public = _path_is_public(path)

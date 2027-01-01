@@ -46,6 +46,23 @@ def can_assign_permission_key(
     return False
 
 
+def can_assign_role(
+    *,
+    is_admin: bool,
+    caller_tier: str,
+    caller_role_name: str,
+    target_role: Role,
+) -> bool:
+    """Whether the caller may give target_role to a user. Non-admins cannot assign above their own role."""
+    if is_admin:
+        return True
+    if caller_tier == "partner" and target_role.tier == "customer":
+        return True
+    if caller_tier in ("partner", "customer") and target_role.tier == caller_tier:
+        return role_rank(target_role.name) <= role_rank(caller_role_name)
+    return False
+
+
 def can_manage_role_permissions(
     *,
     is_admin: bool,
