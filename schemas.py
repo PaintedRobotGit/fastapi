@@ -367,7 +367,7 @@ class LoginRequest(BaseModel):
 
 
 class RegisterRequest(BaseModel):
-    """Email/password sign-up. Default roles: partner_member / customer_member when scoped."""
+    """Admin-only account creation. Default roles: partner_member / customer_member when scoped."""
 
     email: str = Field(max_length=255)
     password: str = Field(min_length=8, max_length=512)

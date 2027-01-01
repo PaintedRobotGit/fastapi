@@ -13,10 +13,24 @@ from access import (
 from database import get_db
 from me import build_user_me
 from models import Customer, Partner, Role, User
+from permission_rules import can_assign_role
 from role_utils import assert_user_scope_db
 from schemas import UserCreate, UserRead, UserMe, UserUpdate
 
 router = APIRouter(prefix="/users", tags=["users"])
+
+
+async def _ensure_role_assignable(ctx: AccessContext, db: AsyncSession, role_id: int | None) -> None:
+    role = await db.get(Role, role_id) if role_id is not None else None
+    if role is None:
+        raise HTTPException(status_code=400, detail="Invalid role_id.")
+    if not can_assign_role(
+        is_admin=ctx.is_admin,
+        caller_tier=ctx.tier,
+        caller_role_name=ctx.role.name,
+        target_role=role,
+    ):
+        raise HTTPException(status_code=403, detail="Cannot assign this role.")
 
 
 @router.get("/", response_model=list[UserRead])
@@ -82,8 +96,7 @@ async def create_user(
         partner_id=payload.partner_id,
         customer_id=payload.customer_id,
     )
-    if await db.get(Role, payload.role_id) is None:
-        raise HTTPException(status_code=400, detail="Invalid role_id.")
+    await _ensure_role_assignable(ctx, db, payload.role_id)
     if payload.partner_id is not None:
         if await db.get(Partner, payload.partner_id) is None:
             raise HTTPException(status_code=400, detail="Partner does not exist for partner_id.")
@@ -112,6 +125,15 @@ async def update_user(
         raise HTTPException(status_code=404, detail="User not found")
     await ensure_user_resource(ctx, db, user)
     updates = payload.model_dump(exclude_unset=True)
+    # Check role and scope changes before touching the loaded row.
+    if "role_id" in updates and updates["role_id"] != user.role_id:
+        await _ensure_role_assignable(ctx, db, updates["role_id"])
+    if ctx.tier == "partner" and updates.get("partner_id") is not None:
+        if updates["partner_id"] != await effective_partner_id(db, ctx.user):
+            raise HTTPException(status_code=403, detail="Cannot move users to another partner.")
+    if ctx.tier == "customer":
+        if updates.get("partner_id") is not None or updates.get("customer_id", user.customer_id) != user.customer_id:
+            raise HTTPException(status_code=403, detail="Cannot move users to another account.")
     for field, value in updates.items():
         setattr(user, field, value)
     assert_user_scope_db(user.partner_id, user.customer_id)
@@ -121,8 +143,6 @@ async def update_user(
         raise HTTPException(status_code=400, detail="Partner does not exist for partner_id.")
     if user.customer_id is not None and await db.get(Customer, user.customer_id) is None:
         raise HTTPException(status_code=400, detail="Customer does not exist for customer_id.")
-    if ctx.tier == "partner" and updates.get("partner_id") not in (None, user.partner_id):
-        raise HTTPException(status_code=403, detail="Cannot move users to another partner.")
     if ctx.tier == "partner" and "customer_id" in updates:
         cid = updates["customer_id"]
         if cid is not None:
